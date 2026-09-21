@@ -13,6 +13,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from resolve_media.cli import (
+    APP_MENU_TEMPLATE,
     SERVICE_MENU_TEMPLATE,
     SYSTEMD_UNIT_TEMPLATE,
     main,
@@ -206,6 +207,20 @@ class TestPackaging(unittest.TestCase):
         packaged = p.read_text()
         rendered = SERVICE_MENU_TEMPLATE.format(bin="resolve-media")
         self.assertEqual(rendered.strip(), packaged.strip())
+
+    def test_app_menu_matches_packaging(self):
+        p = REPO / "packaging" / "resolve-media-gui.desktop"
+        self.assertTrue(p.exists())
+        cp = configparser.ConfigParser(interpolation=None)
+        cp.optionxform = str
+        cp.read(p)
+        entry = cp["Desktop Entry"]
+        self.assertEqual(entry["Type"], "Application")
+        self.assertTrue(entry.get("Name"))
+        self.assertIn("gui", entry["Exec"])
+        self.assertEqual(entry.get("Terminal"), "false")
+        rendered = APP_MENU_TEMPLATE.format(bin="resolve-media")
+        self.assertEqual(rendered.strip(), p.read_text().strip())
 
     def test_desktop_file_validate_tool(self):
         if not shutil.which("desktop-file-validate"):

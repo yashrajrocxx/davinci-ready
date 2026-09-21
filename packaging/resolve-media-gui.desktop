@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Resolve Media
+Comment=Make media ready for DaVinci Resolve on Linux
+Icon=video-mp4
+Exec=resolve-media gui
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=video/*;audio/*;
+StartupWMClass=Resolve Media

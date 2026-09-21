@@ -27,6 +27,7 @@ from .probe import probe
 
 SERVICE_MENU_NAME = "resolve-media.desktop"
 SERVICE_UNIT_NAME = "resolve-media-watch.service"
+APP_MENU_NAME = "resolve-media-gui.desktop"
 
 SERVICE_MENU_TEMPLATE = """[Desktop Entry]
 Type=Service
@@ -60,6 +61,18 @@ RestartSec=5
 
 [Install]
 WantedBy=default.target
+"""
+
+APP_MENU_TEMPLATE = """[Desktop Entry]
+Type=Application
+Name=Resolve Media
+Comment=Make media ready for DaVinci Resolve on Linux
+Icon=video-mp4
+Exec={bin} gui
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=video/*;audio/*;
+StartupWMClass=Resolve Media
 """
 
 
@@ -146,9 +159,10 @@ def cmd_make_ready(a: argparse.Namespace, cfg: Settings) -> int:
         # Single-file run (the Dolphin click case): per-file feedback,
         # since there is no terminal showing the lines above.
         o = outcomes[0]
-        notify("Resolve Media", f"[{o.status}] {o.source.name}: {o.message}",
-               urgency="critical" if o.status == FAILED else "normal")
-    else:
+        if cfg.notifications:
+            notify("Resolve Media", f"[{o.status}] {o.source.name}: {o.message}",
+                   urgency="critical" if o.status == FAILED else "normal")
+    elif cfg.notifications:
         notify("Resolve Media", summary,
                urgency="critical" if failed else "normal")
     return 1 if failed else 0
@@ -167,7 +181,8 @@ def cmd_watch(a: argparse.Namespace, cfg: Settings) -> int:
     def handle(p: Path) -> None:
         o = process_file(p, cfg, base_dir=cfg.incoming)
         print(f"[{o.status}] {p} -> {o.message}", flush=True)
-        notify("Resolve Media", f"[{o.status}] {Path(p).name}: {o.message}")
+        if cfg.notifications:
+            notify("Resolve Media", f"[{o.status}] {Path(p).name}: {o.message}")
 
     try:
         watcher.run_forever(handle)
@@ -222,16 +237,20 @@ def cmd_install(a: argparse.Namespace, cfg: Settings) -> int:
         exe = sys.argv[0]
     menu_dir = Path.home() / ".local" / "share" / "kio" / "servicemenus"
     unit_dir = Path.home() / ".config" / "systemd" / "user"
+    apps_dir = Path.home() / ".local" / "share" / "applications"
     menu_dir.mkdir(parents=True, exist_ok=True)
     unit_dir.mkdir(parents=True, exist_ok=True)
+    apps_dir.mkdir(parents=True, exist_ok=True)
     (menu_dir / SERVICE_MENU_NAME).write_text(SERVICE_MENU_TEMPLATE.format(bin=exe))
     try:
         (menu_dir / SERVICE_MENU_NAME).chmod(0o755)
     except OSError:
         pass
     (unit_dir / SERVICE_UNIT_NAME).write_text(SYSTEMD_UNIT_TEMPLATE.format(bin=exe))
+    (apps_dir / APP_MENU_NAME).write_text(APP_MENU_TEMPLATE.format(bin=exe))
     print(f"Wrote {menu_dir / SERVICE_MENU_NAME}")
     print(f"Wrote {unit_dir / SERVICE_UNIT_NAME}")
+    print(f"Wrote {apps_dir / APP_MENU_NAME}")
     print("Dolphin picks up service menus immediately (no restart needed).")
     if a.enable:
         import subprocess
@@ -278,6 +297,8 @@ def build_parser() -> argparse.ArgumentParser:
     i = sub.add_parser("install", help="Install Dolphin menu + systemd user unit.")
     i.add_argument("--enable", action="store_true",
                    help="Also enable+start the watcher service.")
+
+    g = sub.add_parser("gui", help="Open the graphical interface.")
     return p
 
 
@@ -298,6 +319,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_retry(a, cfg)
     if a.cmd == "install":
         return cmd_install(a, cfg)
+    if a.cmd == "gui":
+        from .gui import main as gui_main
+
+        return gui_main()
     parser.print_help()
     return 2
 

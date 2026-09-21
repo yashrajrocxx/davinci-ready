@@ -10,6 +10,10 @@ requires-python = ">=3.11"
 
 [project.scripts]
 resolve-media = "resolve_media.cli:main"
+resolve-media-gui = "resolve_media.gui:main"
+
+[project.optional-dependencies]
+gui = ["PySide6"]
 
 [tool.setuptools.packages.find]
 include = ["resolve_media*"]

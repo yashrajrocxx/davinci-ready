@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Python CLI-first v1 (`resolve_media/`), zero runtime deps (stdlib only). Complete pipeline: probe → compat → plan → exec → validate → CLI → SQLite → Dolphin → watcher → systemd → notify → PKGBUILD.
+Python CLI-first v1 (`resolve_media/`), zero runtime deps for the core (stdlib only). Complete pipeline: probe → compat → plan → exec → validate → CLI → SQLite → Dolphin → watcher → systemd → notify → PKGBUILD. Optional Qt6 GUI in `gui.py` (PySide6, offscreen-tested, never imported by the core).
 
 - Tests: `python3 -m unittest discover -s tests -v` (42 tests, also clean under `-W error::ResourceWarning`; no pytest in env)
 - Toolchain: system `ffmpeg`/`ffprobe` v9 (`dnxhd`/`prores_ks`/`pcm_s16le`, `cuda` hwaccel). No GPU on dev box — NVDEC path tested as graceful fallback only

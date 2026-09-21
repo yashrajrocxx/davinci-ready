@@ -210,6 +210,21 @@ Dolphin: right-click file(s) or folder →
 **Resolve Media → Make Resolve-ready** (converts) or
 **Check compatibility** (reports only).
 
+## Graphical interface (optional)
+
+Same engine, Qt6 frontend — native on Plasma, works on GNOME and Hyprland:
+
+```bash
+sudo pacman -S pyside6        # CachyOS/Arch; pip users: pip install resolve-media[gui]
+resolve-media gui             # or: resolve-media-gui, or the app launcher
+```
+
+The window offers file/folder picking plus drag-and-drop, a per-file
+status list, click-for-analysis details, an optional output folder
+(empty = Ready folder), and Settings for folders, workers, NVDEC,
+notifications, and the background watcher (start/stop now + start at
+login). Conversions run in the background; the window stays responsive.
+
 ---
 
 ## Behavior (v1)

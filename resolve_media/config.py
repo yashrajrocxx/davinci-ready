@@ -22,6 +22,7 @@ class Settings:
     workers: int = 2
     settle_seconds: float = 3.0
     use_nvdec: bool = True
+    notifications: bool = True
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
     ready_suffix: str = "_resolve"
@@ -68,7 +69,7 @@ class Settings:
         for k in ("incoming", "edit", "failed"):
             if raw.get(k):
                 setattr(s, k, Path(raw[k]).expanduser())
-        for k in ("workers", "settle_seconds", "use_nvdec",
+        for k in ("workers", "settle_seconds", "use_nvdec", "notifications",
                   "ffmpeg_path", "ffprobe_path", "ready_suffix"):
             if k in raw:
                 setattr(s, k, raw[k])
