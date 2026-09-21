@@ -45,6 +45,10 @@ VIDEO_TARGET = "dnxhd"
 DNXHR_HQ = ("dnxhr_hq", "yuv422p")
 DNXHR_HQX = ("dnxhr_hqx", "yuv422p10le")
 
+# Hard ffmpeg dnxhd limits: smaller pictures cannot be encoded at all.
+DNXHR_MIN_WIDTH = 256
+DNXHR_MIN_HEIGHT = 120
+
 
 @dataclass(frozen=True)
 class StreamDecision:
@@ -54,6 +58,7 @@ class StreamDecision:
     action: str  # copy | transcode | drop
     target: str | None = None
     reason: str = ""
+    rotation: int = 0  # video only: bake into pixels on transcode
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,32 @@ def _is_10bit_source(videos: tuple[VideoStream, ...]) -> bool:
     return False
 
 
+def encodability_error(result: ProbeResult) -> str | None:
+    """Pre-flight refusal for pictures the DNxHR encoder cannot take.
+
+    Returns a human message, or None when everything convertible fits.
+    Rotation is accounted for: a 90/270° transpose swaps the dimensions
+    before they reach the encoder.
+    """
+    for v in result.video:
+        if v.codec_name in COMPATIBLE_VIDEO:
+            continue
+        w, h = v.width or 0, v.height or 0
+        rot = v.rotation if v.rotation in (90, 180, 270) else 0
+        if rot in (90, 270):
+            w, h = h, w
+        if w < DNXHR_MIN_WIDTH or h < DNXHR_MIN_HEIGHT:
+            return (
+                f"video is {v.width}x{v.height}"
+                + (f" (rotated to {w}x{h})" if rot else "")
+                + f", below the DNxHR minimum of "
+                f"{DNXHR_MIN_WIDTH}x{DNXHR_MIN_HEIGHT}. "
+                "Tiny clips like this cannot become editing intermediates; "
+                "original left untouched."
+            )
+    return None
+
+
 def analyze(result: ProbeResult) -> CompatResult:
     """Decide per-stream actions for one probed file."""
     reasons: list[str] = []
@@ -103,13 +134,20 @@ def analyze(result: ProbeResult) -> CompatResult:
     dropped: list[StreamDecision] = []
 
     for v in result.video:
+        rot = v.rotation if v.rotation in (90, 180, 270) else 0
         if v.codec_name in COMPATIBLE_VIDEO:
             video.append(StreamDecision(v.index, "video", v.codec_name, COPY,
-                                        reason="already Resolve-compatible"))
+                                        reason="already Resolve-compatible",
+                                        rotation=0))
         else:
             video.append(StreamDecision(v.index, "video", v.codec_name, TRANSCODE,
                                         target=VIDEO_TARGET,
-                                        reason=f"{v.codec_name} is not decodable in Resolve Free on Linux"))
+                                        reason=f"{v.codec_name} is not decodable in Resolve Free on Linux",
+                                        rotation=rot))
+        if rot:
+            reasons.append(
+                f"video stream {v.index}: {rot}° display rotation will be "
+                "baked into pixels so portrait stays portrait")
     for a in result.audio:
         if a.codec_name in COMPATIBLE_AUDIO:
             audio.append(StreamDecision(a.index, "audio", a.codec_name, COPY,

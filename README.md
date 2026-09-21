@@ -222,13 +222,18 @@ Dolphin: right-click file(s) or folder →
   **All** audio tracks are kept. Compatible audio (PCM, MP3, FLAC,
   ALAC) is copied.
 - **Untouched:** resolution, frame rate, timing. VFR is detected and
-  reported, never normalized.
+  reported, never normalized. Phone portrait clips (rotation metadata)
+  are baked to real portrait pixels so they don't come out sideways.
 - **Dropped (reported):** subtitles, attachments, chapters — v1
   outputs are video + audio only.
 - **Already-ready files:** hardlinked into `EDIT/` (copy fallback
   across filesystems), original filename kept.
 - **Naming:** `<name>_resolve.mov`, then `<name>_resolve_1.mov`… —
-  never overwrites.
+  never overwrites. Encodes go through temp `.part` files moved
+  atomically into place, so interrupted jobs can't leave corrupt outputs.
+- **Limits, stated plainly:** clips smaller than 256x120 can't become
+  DNxHR (encoder minimum) and are refused with a clear message instead
+  of an ffmpeg error dump.
 - **Safety:** originals are never modified, moved, or deleted.
   Partial outputs are removed on failure; failed sources are copied
   to `FAILED/` with a `.log` sidecar.

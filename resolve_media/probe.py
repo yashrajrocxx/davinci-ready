@@ -70,6 +70,7 @@ class VideoStream:
     color_range: str | None = None
     field_order: str | None = None
     language: str | None = None
+    rotation: int = 0
     is_default: bool = False
 
     @property
@@ -154,6 +155,31 @@ class ProbeResult:
         return f"{v}{vfr} + {a}"
 
 
+def _parse_rotation(s: dict) -> int:
+    """Display rotation in degrees, normalized to {0, 90, 180, 270}.
+
+    Phones store portrait orientation either as a rotate tag (MKV/MP4)
+    or as display-matrix side data (Android Camera2). Anything else
+    (garbage values) is treated as 0 rather than failing the file.
+    """
+    tags = s.get("tags", {}) or {}
+    for k, v in tags.items():
+        if str(k).lower() == "rotate":
+            try:
+                return int(float(str(v))) % 360
+            except (ValueError, TypeError):
+                break
+    for sd in s.get("side_data_list", []) or []:
+        if not isinstance(sd, dict):
+            continue
+        if "rotation" in sd:
+            try:
+                return int(float(sd["rotation"])) % 360
+            except (ValueError, TypeError):
+                continue
+    return 0
+
+
 def _build_video(s: dict) -> VideoStream:
     disp = s.get("disposition", {}) or {}
     tags = s.get("tags", {}) or {}
@@ -178,6 +204,7 @@ def _build_video(s: dict) -> VideoStream:
         color_range=s.get("color_range"),
         field_order=s.get("field_order"),
         language=tags.get("language"),
+        rotation=_parse_rotation(s),
         is_default=bool(disp.get("default", 0)),
     )
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import store
-from .compat import UNSUPPORTED, analyze
+from .compat import UNSUPPORTED, analyze, encodability_error
 from .config import Settings
 from .errors import ResolveMediaError
 from .exec import check_disk_space, convert, place_ready
@@ -121,6 +121,9 @@ def process_file(
             compat = analyze(probed)
             if compat.status == UNSUPPORTED:
                 raise ResolveMediaError("No video or audio streams found.")
+            too_small = encodability_error(probed)
+            if too_small is not None:
+                raise ResolveMediaError(too_small)
             plan = plan_for_source(probed, compat, edit_root=cfg.edit,
                                    base_dir=base_dir, suffix=cfg.ready_suffix)
             if plan.is_passthrough:

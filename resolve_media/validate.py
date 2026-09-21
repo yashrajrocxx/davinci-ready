@@ -58,6 +58,24 @@ def validate_output(
     if not problems:
         checks.append("codecs match plan")
 
+    for got, want, src_v in zip(result.video, plan.compat.video,
+                                list(source.video) + [None] * len(result.video)):
+        if want.rotation and got.rotation:
+            problems.append(
+                f"video stream {want.stream_index}: rotation tag survived "
+                "transcode instead of being baked into pixels"
+            )
+        if src_v is None or got.width is None or src_v.width is None:
+            continue
+        exp = (src_v.height, src_v.width) if want.rotation in (90, 270) else (src_v.width, src_v.height)
+        if (got.width, got.height) != exp:
+            problems.append(
+                f"video stream {want.stream_index}: resolution changed "
+                f"({src_v.width}x{src_v.height} -> {got.width}x{got.height})"
+            )
+        else:
+            checks.append("resolution preserved")
+
     if source.duration and result.duration:
         tol = max(1.0, source.duration * 0.05)
         if abs(source.duration - result.duration) > tol:

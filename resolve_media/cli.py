@@ -97,7 +97,8 @@ def cmd_check(a: argparse.Namespace, cfg: Settings) -> int:
         try:
             r = probe(f, ffprobe_path=cfg.ffprobe_path)
             c = analyze(r)
-            icon = "[ok]" if c.status == "ready" else "[convert]"
+            icon = {"ready": "[ok]", "conversion_required": "[convert]"}.get(
+                c.status, "[skip]")
             print(f"{icon} {f}: {r.summary()}")
             print(f"     {c.user_summary()}")
             if a.verbose:
@@ -141,8 +142,15 @@ def cmd_make_ready(a: argparse.Namespace, cfg: Settings) -> int:
         print(f"[{o.status}] {o.source} -> {o.message}")
     summary = f"{done} converted, {linked} already ready, {skipped} skipped, {len(failed)} failed"
     print(summary)
-    notify("Resolve Media", summary,
-           urgency="critical" if failed else "normal")
+    if len(files) == 1:
+        # Single-file run (the Dolphin click case): per-file feedback,
+        # since there is no terminal showing the lines above.
+        o = outcomes[0]
+        notify("Resolve Media", f"[{o.status}] {o.source.name}: {o.message}",
+               urgency="critical" if o.status == FAILED else "normal")
+    else:
+        notify("Resolve Media", summary,
+               urgency="critical" if failed else "normal")
     return 1 if failed else 0
 
 
@@ -169,11 +177,21 @@ def cmd_watch(a: argparse.Namespace, cfg: Settings) -> int:
 
 
 def cmd_status(a: argparse.Namespace, cfg: Settings) -> int:
+    import json
+
     conn = store.open_db(cfg.db_path)
     try:
         for j in store.recent(conn, limit=a.limit):
-            print(f"#{j.id} [{j.status}] {j.source}"
-                  + (f" -> {j.output}" if j.output else ""))
+            line = (f"#{j.id} [{j.status}] {j.source}"
+                    + (f" -> {j.output}" if j.output else ""))
+            if j.status == "failed" and j.detail:
+                try:
+                    err = json.loads(j.detail).get("error", "")
+                except (ValueError, AttributeError):
+                    err = ""
+                if err:
+                    line += f"\n      {err.splitlines()[0][:200]}"
+            print(line)
     finally:
         conn.close()
     return 0

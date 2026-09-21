@@ -126,6 +126,16 @@ class TestCLI(unittest.TestCase):
         self.assertIn("[convert]", out)
         self.assertIn("h264", out)
 
+    def test_check_skips_zip_without_probing(self):
+        z = self.tmp / "archive.zip"
+        z.write_bytes(b"PK" * 100)
+        rc, out = self._run("check", str(z), "--edit", str(self.edit))
+        self.assertEqual(rc, 2)
+        self.assertIn("[skip]", out)
+        self.assertNotIn("[fail]", out)
+        # Nothing stashed, nothing recorded.
+        self.assertFalse((self.tmp / "FAILED").exists())
+
     def test_make_ready_produces_mov(self):
         rc, out = self._run("make-ready", str(self.src), "--edit", str(self.edit),
                             "--no-nvdec", "--workers", "1")
@@ -139,6 +149,19 @@ class TestCLI(unittest.TestCase):
         rc, out = self._run("status", "--limit", "5")
         self.assertEqual(rc, 0)
         self.assertIn("phone.mp4", out)
+
+    def test_status_shows_failure_reason(self):
+        bad = self.tmp / "broken.mp4"
+        bad.write_bytes(b"not media" * 50)
+        self._run("make-ready", str(bad), "--edit", str(self.edit),
+                  "--failed", str(self.tmp / "FAILED"),
+                  "--no-nvdec", "--workers", "1")
+        rc, out = self._run("status", "--limit", "5")
+        self.assertEqual(rc, 0)
+        self.assertIn("[failed]", out)
+        self.assertIn("broken.mp4", out)
+        # Reason inline: no trip to FAILED/ needed to learn why.
+        self.assertGreater(len(out.strip().splitlines()), 1)
 
     def test_install_writes_files(self):
         home = self.tmp / "home"

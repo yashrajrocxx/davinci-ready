@@ -1,6 +1,7 @@
 """FFmpeg execution. Builds arg arrays from ConversionPlan; never shell=True."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +14,11 @@ from .plan import ConversionPlan
 # phone H.264; HQX larger. This is a pre-flight guard, not a quote.
 SIZE_FACTOR = {"dnxhr_hq": 12.0, "dnxhr_hqx": 20.0}
 MIN_FREE_MARGIN = 512 * 1024 * 1024
+
+# Rotation (ffprobe degrees, clockwise) -> ffmpeg transpose filter.
+# Applied explicitly with -noautorotate so the result does not depend
+# on ffmpeg's autorotate default for the source container.
+ROTATE_FILTER = {90: "transpose=1", 180: "transpose=2,transpose=2", 270: "transpose=2"}
 
 
 def check_disk_space(plan: ConversionPlan, dest_dir: Path) -> int:
@@ -42,11 +48,15 @@ def build_args(
     *,
     ffmpeg_path: str = "ffmpeg",
     use_nvdec: bool = True,
+    output: Path | None = None,
 ) -> list[str]:
     """ffmpeg arg array for a conversion plan. Passthrough plans have no args."""
     if plan.is_passthrough:
         raise ValueError("passthrough plans need no ffmpeg invocation")
     args = [ffmpeg_path, "-hide_banner", "-loglevel", "error", "-y"]
+    if any(d.kind == "video" and d.action == TRANSCODE and d.rotation
+           for d in plan.compat.video):
+        args += ["-noautorotate"]
     if use_nvdec:
         args += ["-hwaccel", "nvdec"]
     args += ["-i", str(plan.source)]
@@ -62,6 +72,9 @@ def build_args(
                 f"-profile:{tag}", plan.compat.dnxhr_profile,
                 f"-pix_fmt:{tag}", plan.compat.dnxhr_pix_fmt,
             ]
+            if d.rotation in ROTATE_FILTER:
+                args += [f"-vf:{tag}", ROTATE_FILTER[d.rotation],
+                         f"-metadata:s:{tag}", "rotate=0"]
         else:
             args += [f"-c:{tag}", "copy"]
         out_index += 1
@@ -74,7 +87,7 @@ def build_args(
         else:
             args += [f"-c:{tag}", "copy"]
         out_index += 1
-    args += ["-map_metadata", "0", str(plan.output)]
+    args += ["-map_metadata", "0", "-f", "mov", str(output or plan.output)]
     return args
 
 
@@ -87,6 +100,11 @@ def _run(cmd: list[str], timeout: float) -> tuple[int, str]:
     return proc.returncode, tail
 
 
+def _scratch_path(final: Path) -> Path:
+    """Unique temp path next to the final output (same filesystem for replace)."""
+    return final.with_name(f"{final.name}.{os.getpid()}.part")
+
+
 def convert(
     plan: ConversionPlan,
     *,
@@ -94,37 +112,58 @@ def convert(
     use_nvdec: bool = True,
     timeout: float = 3600.0,
 ) -> Path:
-    """Run the conversion. NVDEC first, software fallback. Cleans partials."""
+    """Run the conversion. NVDEC first, software fallback.
+
+    Encodes to a unique .part file and atomically moves it into place,
+    so interrupted jobs leave scratch (cleaned here) rather than a
+    corrupt file at the reserved output name.
+    """
     if shutil.which(ffmpeg_path) is None:
         raise FFmpegNotFoundError(
             f"Required tool '{ffmpeg_path}' was not found on PATH. Install ffmpeg."
         )
     plan.output.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _scratch_path(plan.output)
+    tails: list[str] = []
     if use_nvdec:
-        rc, tail = _run(build_args(plan, ffmpeg_path=ffmpeg_path, use_nvdec=True), timeout)
+        rc, tail = _run(
+            build_args(plan, ffmpeg_path=ffmpeg_path, use_nvdec=True, output=tmp),
+            timeout,
+        )
         if rc == 0:
+            os.replace(tmp, plan.output)
             return plan.output
+        tails.append(f"nvdec attempt: {tail}")
         # Fall through to software decode; nvdec often fails on odd sources.
-    else:
-        tail = ""
-    rc, tail2 = _run(build_args(plan, ffmpeg_path=ffmpeg_path, use_nvdec=False), timeout)
+    rc, tail = _run(
+        build_args(plan, ffmpeg_path=ffmpeg_path, use_nvdec=False, output=tmp),
+        timeout,
+    )
     if rc == 0:
+        os.replace(tmp, plan.output)
         return plan.output
+    tails.append(f"software attempt: {tail}")
     try:
-        if plan.output.exists():
-            plan.output.unlink()
+        if tmp.exists():
+            tmp.unlink()
     except OSError:
         pass
-    raise ConversionFailedError(str(plan.source), tail2 or tail)
+    raise ConversionFailedError(str(plan.source), " | ".join(t for t in tails if t))
 
 
 def place_ready(plan: ConversionPlan) -> Path:
-    """Already-compatible file: hardlink when safe, else copy. Never moves source."""
+    """Already-compatible file: hardlink when safe, else copy. Never moves source.
+
+    Copies go through a temp file + atomic replace so an interrupted
+    copy cannot leave a half file at the output name.
+    """
     plan.output.parent.mkdir(parents=True, exist_ok=True)
     try:
         plan.output.hardlink_to(plan.source)
         return plan.output
     except OSError:
         pass
-    shutil.copy2(plan.source, plan.output)
+    tmp = _scratch_path(plan.output)
+    shutil.copy2(plan.source, tmp)
+    os.replace(tmp, plan.output)
     return plan.output
