@@ -93,6 +93,34 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(media, [])
         self.assertEqual(len(skipped), 2)
 
+    def _audio(self, name: str, acodec: str, extra: list[str] | None = None) -> Path:
+        dst = self.tmp / name
+        subprocess.run(
+            [FFMPEG, "-hide_banner", "-loglevel", "error", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+             "-c:a", acodec, *(extra or []), str(dst)],
+            check=True,
+        )
+        return dst
+
+    def test_consumer_audio_matrix(self):
+        from resolve_media.probe import probe as _probe
+
+        # Already Resolve-compatible: linked through untouched.
+        mp3 = self._audio("song.mp3", "libmp3lame")
+        o = process_file(mp3, self.cfg)
+        self.assertEqual(o.status, LINKED, o.message)
+        # Incompatible consumer codecs: converted to PCM, like video.
+        for name, acodec in (("voice.aac", "aac"), ("clip.ogg", "libvorbis"),
+                             ("clip.opus", "libopus")):
+            src = self._audio(name, acodec)
+            o = process_file(src, self.cfg)
+            self.assertEqual(o.status, CONVERTED, (name, o.message))
+            self.assertEqual(o.output.suffix, ".mov")
+            got = _probe(o.output, ffprobe_path=FFPROBE)
+            self.assertFalse(got.has_video)
+            self.assertEqual(got.audio[0].codec_name, "pcm_s16le")
+
     def test_folder_layout_video1(self):
         """Video_1/{clip, ORI/cam, photo.jpg} -> EDIT mirror, images untouched."""
         v1 = self.tmp / "Video_1"

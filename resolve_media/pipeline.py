@@ -25,8 +25,15 @@ FAILED = "failed"
 
 MEDIA_EXTS = frozenset(
     {
-        ".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".mxf", ".mts", ".m2ts",
+        # Video containers (consumer + camera). Codec fitness is decided
+        # by compat.py from ffprobe data, never by extension.
+        ".mp4", ".mov", ".mkv", ".m4v", ".avi", ".webm", ".mxf", ".mts",
+        ".m2ts", ".3gp", ".3g2", ".ogv",
+        # Audio: every common consumer codec. Resolve Linux takes
+        # WAV/AIFF PCM, MP3 CBR, FLAC, ALAC; everything else (AAC,
+        # Opus, Vorbis, WMA, AC3, DTS, AMR, ...) becomes PCM S16LE.
         ".mp3", ".wav", ".flac", ".m4a", ".aac", ".opus", ".ogg", ".wma",
+        ".aif", ".aiff", ".amr", ".mka", ".ac3", ".eac3", ".dts",
     }
 )
 
