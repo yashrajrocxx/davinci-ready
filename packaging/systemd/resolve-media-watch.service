@@ -1,0 +1,12 @@
+[Unit]
+Description=Resolve Media INCOMING watcher
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/resolve-media watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

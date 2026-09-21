@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Service
+Name=Resolve Media
+NoDisplay=true
+MimeType=video/*;audio/*;inode/directory;
+Actions=makeReady;checkCompat;
+X-KDE-Submenu=Resolve Media
+X-KDE-Priority=TopLevel
+
+[Desktop Action makeReady]
+Name=Make Resolve-ready
+Icon=video-mp4
+Exec=resolve-media make-ready %F
+
+[Desktop Action checkCompat]
+Name=Check compatibility
+Icon=dialog-information
+Exec=resolve-media check %F
